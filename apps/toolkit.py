@@ -31,7 +31,17 @@ if uploaded_file is not None:
     
     st.markdown("### ⚙️ Conversion Settings")
     target_format = st.selectbox("Convert to:", ["PNG", "JPG", "WEBP", "BMP", "ICO"])
-    
+    scale = st.slider("Size (%)", min_value=1, max_value=100, value=100)
+    ratio = scale / 100
+
+    # ICO frames cannot exceed 256 pixels on either axis.
+    if target_format == "ICO" and max(image.size) * ratio > 256:
+        ratio = 256 / max(image.size)
+        st.caption("ICO files are limited to 256 pixels per side.")
+    width = max(1, round(image.width * ratio))
+    height = max(1, round(image.height * ratio))
+    st.caption(f"Output size: {width} × {height} px")
+
     if st.button("🚀 Convert Now"):
         with st.spinner("Processing..."):
             buf = io.BytesIO()
@@ -40,9 +50,17 @@ if uploaded_file is not None:
             if target_format in ["JPG", "BMP"] and image.mode in ("RGBA", "P"):
                 image = image.convert("RGB")
             
+            if image.size != (width, height):
+                image = image.resize((width, height), Image.Resampling.LANCZOS)
+
             # Save logic
             save_format = "JPEG" if target_format == "JPG" else target_format
-            image.save(buf, format=save_format)
+            if target_format == "ICO":
+                # Keep smaller standard frames alongside the requested size.
+                sizes = [(n, n) for n in (16, 24, 32, 48, 64, 128) if n < min(image.size)]
+                image.save(buf, format=save_format, sizes=[*sizes, image.size])
+            else:
+                image.save(buf, format=save_format)
             byte_im = buf.getvalue()
             
             st.balloons() # Fun effect on success
